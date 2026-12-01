@@ -343,9 +343,18 @@ async def revise_image(req: ReviseRequest, visitor: str = Depends(require_quota)
 app.include_router(create_router(search, _product_hit_to_suggestion, require_quota))
 
 # 托管合并版前端静态文件。
+# 开发阶段禁缓存：避免改前端代码后浏览器仍加载旧 JS/CSS（反复出现"改了没生效"）。
+class _NoCacheStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        return response
+
+
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 if FRONTEND_DIR.exists():
-    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+    app.mount("/", _NoCacheStaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
 
 
 if __name__ == "__main__":

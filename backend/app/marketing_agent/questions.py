@@ -52,6 +52,25 @@ def pending(state):
                 choices=[{'id':'numeric_only','label':'没有标准，先展示计算结果','patch':{'assess_minimum':False}}]
             elif field=='offer':
                 choices=[{'id':str(i),'label':o['name'],'patch':{'offer':o['offer']}} for i,o in enumerate(state.get('options',[])) if o['evaluation']['result'].get('feasible') is True]
+            elif field=='budget_minor':
+                # 预算给常用档位，一键点选，不必打字。
+                choices=[{'id':'b100','label':'预算 100 元','patch':{'budget_minor':10000}},
+                         {'id':'b200','label':'预算 200 元','patch':{'budget_minor':20000}},
+                         {'id':'b500','label':'预算 500 元','patch':{'budget_minor':50000}}]
+            elif field=='spend_minor':
+                # 实际支出：给可点选的常用档位，避免打字。
+                choices=[{'id':'s0','label':'不额外投放（0 元）','patch':{'spend_minor':0}},
+                         {'id':'s100','label':'预计花费 100 元','patch':{'spend_minor':10000}},
+                         {'id':'s200','label':'预计花费 200 元','patch':{'spend_minor':20000}}]
+            elif field=='start_date':
+                # 日期给"下周/下周末"快选，避免手动输入 YYYY-MM-DD。
+                from datetime import date, timedelta
+                today = date.today()
+                nxt = today + timedelta(days=7-today.weekday())
+                wk = nxt.isoformat(); wkend = (nxt+timedelta(days=2)).isoformat()
+                choices=[{'id':'d_next','label':'下周一整周','patch':{'start_date':nxt.isoformat(),'end_date':(nxt+timedelta(days=7)).isoformat()}},
+                         {'id':'d_weekend','label':'下周末两天','patch':{'start_date':(nxt+timedelta(days=5)).isoformat(),'end_date':(nxt+timedelta(days=7)).isoformat()}},
+                         {'id':'d_3d','label':'接下来三天','patch':{'start_date':today.isoformat(),'end_date':(today+timedelta(days=3)).isoformat()}}]
         label=labels.get(field,LABELS.get(field,state.get('reply','请补充这项信息。')))
         ident=hashlib.sha256((state['task_id']+str(state.get('active_attachment_id'))+field).encode()).hexdigest()[:16]
         reason='用于完善已上传资料；确认前不会成为品牌事实。' if attachment else '用于下一步安排或测算；未知信息不会当作零。'

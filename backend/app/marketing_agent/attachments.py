@@ -3,6 +3,7 @@ import csv
 import io
 import json
 from uuid import uuid4
+from pathlib import Path
 from sqlalchemy import text
 from fastapi import BackgroundTasks, File, UploadFile, HTTPException
 from fastapi.responses import Response
@@ -24,10 +25,16 @@ async def prepare_knowledge(task_id, brand_id, file, bootstrap=False):
     background = BackgroundTasks()
     uploaded = await kb.upload(brand_id, background, file, user=kb.get_workspace())
     await background()
-    preview = kb.version_preview(brand_id, uploaded['id'], uploaded['version_id'], kb.get_workspace())
-    if preview['version']['status'] != 'pending_confirmation':
-        raise ValueError('文件提取失败，请在品牌管理中检查后重试。')
-    await run_in_threadpool(organization.analyze, brand_id, uploaded['version_id'], kb.get_workspace(), allow_partial=True)
+    # 图片与文档走不同路径：文档经 process_version 后台提取后进入 pending_confirmation；
+    # 图片 status 直接是 active，需要立即调视觉模型（organization.analyze）提取文字。
+    is_image = Path((file.filename or '').lower()).suffix in ('.png', '.jpg', '.jpeg', '.webp')
+    if is_image:
+        await run_in_threadpool(organization.analyze, brand_id, uploaded['version_id'], kb.get_workspace(), allow_partial=True)
+    else:
+        preview = kb.version_preview(brand_id, uploaded['id'], uploaded['version_id'], kb.get_workspace())
+        if preview['version']['status'] != 'pending_confirmation':
+            raise ValueError('文件提取失败，请在品牌管理中检查后重试。')
+        await run_in_threadpool(organization.analyze, brand_id, uploaded['version_id'], kb.get_workspace(), allow_partial=True)
     preview = kb.version_preview(brand_id, uploaded['id'], uploaded['version_id'], kb.get_workspace())
     snap = data.snapshot(brand_id)
     preview['structured_extraction'] = bool(preview['product_candidates'] or any(preview['brand_candidate'].values()))
@@ -193,8 +200,11 @@ def register(router):
                     raise ValueError('经营 CSV 最大 1MB。')
                 payload = data.parse_csv(raw, brand_id, allow_partial=True)
             else:
-                if not filename.lower().endswith(('.txt','.md','.csv','.pdf','.docx')):
-                    raise ValueError('聊天资料整理支持 TXT、Markdown、CSV、PDF、DOCX；图片可在品牌管理中维护。')
+                # 支持文档与图片：图片会走视觉模型（VISION_MODEL）逐字提取品牌/商品文字，
+                # 未配置视觉模型时会友好提示手动填写，不会中断流程。
+                suffix = filename.lower().rsplit('.', 1)[-1] if '.' in filename else ''
+                if suffix not in ('txt', 'md', 'csv', 'pdf', 'docx', 'png', 'jpg', 'jpeg', 'webp'):
+                    raise ValueError('聊天资料整理支持 TXT、Markdown、CSV、PDF、DOCX、PNG、JPEG、WebP。')
                 payload = await prepare_knowledge(task_id, brand_id, file, bootstrap=bootstrap)
             payload.update(filename=filename, brand_id=brand_id)
             item = persist_draft(task_id, kind, payload)

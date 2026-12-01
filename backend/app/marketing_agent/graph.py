@@ -68,12 +68,12 @@ def clarification(state, missing):
         'promotion_pairs': ('预计有多少组同单两杯会参加优惠？剩余杯数按原价；不知道时可先只看单位收益。', []),
         'sku_id': ('这次想主推哪款饮品？演示门店有茉莉鲜奶茶、乌龙鲜奶茶和红茶鲜奶茶。', ['主推茉莉鲜奶茶', '主推乌龙鲜奶茶', '主推红茶鲜奶茶']),
         'platform': ('准备在哪个平台推广？', ['小红书', '抖音', '微信公众号']),
-        'start_date': ('活动准备什么时候开始、持续几天？你可以直接说“下周”或“下周末”。', ['下周', '下周末']),
-        'end_date': ('活动准备持续到哪一天？告诉我最后一天的日期就可以。', []),
+        'start_date': ('活动准备什么时候开始、持续几天？你可以直接点选，或说“下周”“下周末”。', ['下周一整周', '下周末两天', '接下来三天']),
+        'end_date': ('活动准备持续到哪一天？', ['下周一整周', '下周末两天', '接下来三天']),
         'offer': ('你想采用什么优惠？我会先帮你检查成本是否允许。', ['第二杯半价', '第二杯七折', '不打折']),
-        'budget_minor': ('这次营销最多愿意投入多少钱？这里问的是预算上限。', []),
-        'spend_minor': ('预算已经记下了。你预计实际花多少钱做推广？没有额外投放费用也可以填 0。', ['就按预算花', '预计花费100元', '预计花费0元']),
-        'scenario_qty': ('你想按活动期间卖出多少杯来试算？这只是情景假设；暂时没把握，也可以先只看每杯优惠是否划算。', ['暂时只看单位收益']),
+        'budget_minor': ('这次营销最多愿意投入多少钱？可以直接点选常用档位。', ['预算 100 元', '预算 200 元', '预算 500 元']),
+        'spend_minor': ('预计实际花多少钱做推广？可以直接点选。', ['不额外投放（0 元）', '预计花费 100 元', '预计花费 200 元']),
+        'scenario_qty': ('你想按活动期间卖出多少杯来试算？也可以先只看单位收益。', ['暂时只看单位收益']),
     }
     question, suggestions = questions[first]
     if first == 'sku_id':
@@ -283,7 +283,7 @@ def finalize(state):
         if state['source_version'] != business.source_version(b):
             raise ValueError('比较期间资料已变化，请重新发送需求。')
         return {'stage': 'collecting', 'options': options, 'pending_fields': ['offer'], 'suggestions': [],
-                'reply': '结合你的目标，我比较了三个活动选择。优惠越大不一定越划算；以下沿用同一销量假设，不代表最优预测。请选一个可行方案，我会整理成待确认策略。'}
+                'reply': '帮你算了三个优惠方案，选一个即可。'}
     results = copy.deepcopy(state['tool_results'])
     trace = list(state['trace'])
     # Mandatory gate is deterministic even if the model wants to skip the calculator.
@@ -314,7 +314,7 @@ def finalize(state):
     negative = evaluation['result'].get('incremental_contribution_minor')
     note = '注意：当前情景的增量贡献为负，活动可能不如不促销。' if negative is not None and negative < 0 else ''
     return {'strategy': strategy, 'tool_results': results, 'trace': trace, 'stage': 'awaiting_confirmation',
-            'reply': f'我把方案整理好了。{note}下面是活动安排和测算结果，你可以确认，也可以直接告诉我想改哪里。',
+            'reply': f'方案已算好，确认后我就去写文案。{note}',
             'suggestions': [], 'pending_fields': []}
 
 

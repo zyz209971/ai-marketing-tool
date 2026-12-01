@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from hashlib import sha256
 import json
 from uuid import uuid4
+from sqlalchemy import text
 from .contracts import (Brief, Offer, SalesRequest, ConstraintsRequest, EvaluationRequest,
                         WebSearchRequest, ToolResult, validate_tool)
 from .. import config
@@ -304,6 +305,65 @@ def _tavily_search(query):
     return envelope('web_search', {'query': query, 'results': results, 'provider': 'tavily'},
                     assumptions=['搜索结果来自外部公开来源，仅作参考，不代表事实核验。'],
                     warnings=['联网信息可能过时或有偏，引用前应二次确认。'])
+
+
+def analytics_product_facts():
+    """从经营看板 analytics.db 读取商品级真实事实（名称→售价/单杯成本/销量）。
+
+    看板数据（analytics_products / analytics_costs / analytics_orders）是一套独立于
+    品牌知识库的合成经营数据集。营销 Agent 在「经营分析 / 优惠测算」场景需要这些
+    真实价格与成本，而不是 business.py 里的 demo 硬编码商品。
+
+    返回 list[dict]，每项含：
+      product_id, name, spec, category, current_price_minor, unit_cost_minor,
+      total_cups, order_count
+    看板未导入或读取失败时返回 []，调用方回退到原逻辑。
+    """
+    try:
+        from .. import analytics
+    except Exception:
+        return []
+    try:
+        with analytics.engine.connect() as c:
+            meta = c.execute(text('SELECT id FROM analytics_meta LIMIT 1')).first()
+            if not meta:
+                return []
+            products = [dict(r) for r in c.execute(text(
+                'SELECT product_id, name, spec, category, current_price_minor '
+                'FROM analytics_products ORDER BY name')).mappings()]
+            costs = {r['product_id']: r['unit_cost_minor'] for r in c.execute(text(
+                'SELECT product_id, MAX(unit_cost_minor) AS unit_cost_minor '
+                'FROM analytics_costs GROUP BY product_id')).mappings()}
+            sales = {r['product_id']: (r['cups'], r['orders']) for r in c.execute(text(
+                'SELECT product_id, SUM(qty) AS cups, COUNT(DISTINCT order_id) AS orders '
+                'FROM analytics_orders GROUP BY product_id')).mappings()}
+        facts = []
+        for p in products:
+            cups, orders = sales.get(p['product_id'], (0, 0))
+            facts.append({
+                'product_id': p['product_id'], 'name': p['name'], 'spec': p['spec'],
+                'category': p['category'], 'current_price_minor': p['current_price_minor'],
+                'unit_cost_minor': costs.get(p['product_id']),
+                'total_cups': cups, 'order_count': orders,
+            })
+        return facts
+    except Exception:
+        return []
+
+
+def find_analytics_product(name: str):
+    """按商品名（支持模糊包含）在看板数据里找一款商品，返回 facts dict 或 None。"""
+    facts = analytics_product_facts()
+    if not name:
+        return None
+    name = name.strip()
+    for f in facts:
+        if f['name'] == name:
+            return f
+    for f in facts:
+        if name in f['name'] or f['name'] in name:
+            return f
+    return None
 
 
 TOOL_NAMES = ('get_sales_summary', 'get_business_constraints', 'evaluate_promotion', 'web_search')

@@ -177,6 +177,14 @@ def enqueue(ident, request, operation):
             # Validate explicit patches synchronously so malformed UI input is actionable.
             Brief.model_validate({**state['brief'], **request.patch})
             state.update(text=request.text, input_patch=request.patch, web_search=bool(getattr(request, 'web_search', True)))
+            # 参考图生图：把用户上传的参考图（dataURL 或 URL）传给海报 Agent，用于反向解析构图/风格。
+            poster_url = getattr(request, 'poster_url', None)
+            if poster_url:
+                state['poster_url'] = poster_url
+            # 文案风格：natural（自然平实，默认）/ lively（活泼俏皮），前端可选，透传给文案 Agent。
+            copy_style = getattr(request, 'copy_style', None)
+            if copy_style:
+                state['copy_style'] = copy_style
             state['messages'].append({'role': 'user', 'content': request.text or '已通过表单补充资料',
                                       'patch': request.patch, 'at': now()})
         run_id = uuid4().hex

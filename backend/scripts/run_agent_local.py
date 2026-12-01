@@ -10,6 +10,18 @@ def configure_runtime(runtime):
     os.environ.update(APP_DATA_DIR=str(runtime), BRAND_DATABASE_URL='sqlite:///'+(runtime/'brand-knowledge.db').as_posix(),
                       AGENT_CHECKPOINT_URL='', BRAND_STORAGE_DIR=str(runtime/'brand-files'),
                       WORKSPACE_LOCAL_ONLY='true', SEED_DEMO_DATA='false')
+    # 知识库（RAG 爆款/产品库）挂载：运行时目录里的 marketing.db 若为空/缺失，
+    # 链接到 backend/data/marketing.db（1794 条向量化知识），否则文案会退化成模型直出。
+    kb = Path(__file__).resolve().parents[1] / 'data' / 'marketing.db'
+    target = runtime / 'marketing.db'
+    if kb.exists():
+        try:
+            if target.exists() and not target.is_symlink():
+                target.unlink()  # 运行时自建的空库，替换为知识库链接
+            if not target.exists():
+                target.symlink_to(kb)
+        except OSError:
+            pass
 
 
 def main():

@@ -1,4 +1,6 @@
+let pendingImage=null;let takePendingImage=()=>null;
 import {request} from './services/api.js';
+import {sendPosterWithReference} from './agent.js';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const factLabel=(path,preview)=>{const p=path.split('.'),labels={name:'名称',intro:'品牌介绍',position:'定位',style:'表达风格',preference:'品牌偏好',spec:'规格',price:'价格',selling:'卖点',category:'分类'};return (p[0]==='brand'?'品牌':preview.product_candidates[Number(p[1])]?.name||'商品')+' · '+(labels[p.at(-1)]||'资料');};
@@ -64,15 +66,107 @@ export function setupWorkspace(options){
  const start=async brand_id=>{const t=await post('/api/agent/conversations',{brand_id:brand_id&&brand_id!=='__demo__'?brand_id:null,demo:brand_id==='__demo__'});$('brandDialog').close();await hooks.open(t.id);};
  $('startBrand').onclick=async()=>{try{await start($('brandSelect').value);}catch(e){$('brandError').textContent=e.message;}};
  $('createBrand').onclick=async()=>{try{const b=await post('/api/knowledge/brands',{name:$('brandName').value.trim(),intro:$('brandIntro').value.trim()});await start(b.id);}catch(e){$('brandError').textContent=e.message;}};
- $('attach').onclick=()=>{$('attachmentError').textContent='';$('attachmentDialog').showModal();};
- $('uploadAttachment').onclick=async()=>{
+ const openAttach=()=>{$('attachmentError').textContent='';$('attachmentDialog').showModal();};
+ $('attach').onclick=openAttach;
+ // 参考图生图：选一张参考海报 → 放进输入框预览，用户可配一句话再发送（不建档、不确认、不弹窗）。
+ const posterRefBtn=$('posterRef'),posterRefFile=$('posterRefFile');
+ if(posterRefBtn&&posterRefFile){
+  posterRefBtn.onclick=()=>{posterRefFile.value='';posterRefFile.click();};
+  posterRefFile.onchange=async()=>{
+   const file=posterRefFile.files[0];if(!file)return;
+   if(!/^image\//.test(file.type)){hooks.fail(Error('请选择图片作为参考。'));return;}
+   if(file.size>4*1024*1024){hooks.fail(Error('参考图请控制在 4MB 以内。'));return;}
+   const dataURL=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('图片读取失败。'));r.readAsDataURL(file);});
+   setPendingImage(dataURL,file.name);
+  };
+ }
+ // 待发送的参考图（粘贴 / 拖拽 / 图片按钮共用）：在输入框上方显示缩略图，发送时随消息一起传给海报 Agent。
+ function setPendingImage(dataURL,name){
+  pendingImage={dataURL,name:name||'参考图'};
+  renderPendingImage();
+ }
+ function renderPendingImage(){
+  const preview=$('attachPreview');
+  if(!preview)return;
+  if(!pendingImage){preview.hidden=true;preview.innerHTML='';return;}
+  preview.hidden=false;
+  // 不显示图片缩略，只给一个"文件名.png"的小胶囊标签，可点 × 移除。
+  preview.innerHTML=`<span class="attach-chip"><span class="attach-dot"></span><small>${esc(pendingImage.name)}</small><button type="button" class="attach-chip-remove" aria-label="移除图片">×</button></span>`;
+  preview.querySelector('.attach-chip-remove').onclick=()=>{pendingImage=null;renderPendingImage();};
+ }
+ // 发送时取走待发图片（取走后清空预览）。takePendingImage 是模块级绑定，随 setup 赋值。
+ takePendingImage=()=>{
+  const p=pendingImage;
+  if(p){pendingImage=null;renderPendingImage();}
+  return p;
+ }
+ // 上传文件：图片 → 放进输入框预览、随消息发送（直接生成海报）；CSV/文档 → 走资料建档。
+ async function uploadFiles(files,kindOverride){
+  if(!files||!files.length)return;
   if(hooks.isBusy())return;
+  const first=files[0];
+  // 图片一律走「参考图 → 海报」直通链路，不再触发资料整理/确认流程。
+  if(/^image\//.test(first.type)){
+   if(first.size>4*1024*1024){hooks.fail(Error('图片请控制在 4MB 以内。'));return;}
+   const dataURL=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('图片读取失败。'));r.readAsDataURL(first);});
+   setPendingImage(dataURL,first.name);
+   $('message')?.focus();
+   return;
+  }
+  const isCsv=/\.csv$/i.test(first.name);
+  const kind=kindOverride||(isCsv?'business':'knowledge');
+  hooks.setBusy(true);
+  try{
+   for(const file of files){
+    const form=new FormData();form.append('file',file);
+    await request(path()+'/attachments?kind='+kind,{method:'POST',body:form,timeout:180000});
+   }
+   await hooks.load();
+  }catch(e){$('attachmentError').textContent=e.message;await hooks.load();}
+  finally{hooks.setBusy(false);}
+ }
+ $('uploadAttachment').onclick=async()=>{
   const file=$('attachmentFile').files[0];if(!file){$('attachmentError').textContent='请先选择文件。';return;}
-  hooks.setBusy(true);$('attachmentError').textContent='正在提取和整理资料，请稍候…';
-  try{const form=new FormData();form.append('file',file);await request(path()+'/attachments?kind='+$('attachmentKind').value,{method:'POST',body:form,timeout:180000});$('attachmentDialog').close();$('attachmentFile').value='';await hooks.load();}
-  catch(e){$('attachmentError').textContent=e.message;await hooks.load();}finally{hooks.setBusy(false);}
+  $('attachmentError').textContent='正在提取和整理资料，请稍候…';
+  try{await uploadFiles([file],$('attachmentKind').value);$('attachmentDialog').close();$('attachmentFile').value='';}
+  catch(e){$('attachmentError').textContent=e.message;await hooks.load();}
  };
  $('downloadBusiness').onclick=async()=>{
   try{const r=await fetch(path()+'/business-template',{headers:{'X-Access-Key':sessionStorage.getItem('marketing_access_key')||''}});if(!r.ok)throw Error('模板下载失败，请确认品牌。');const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='business-template.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){$('attachmentError').textContent=e.message;}
  };
+ // 拖拽文件/图片到输入框即可上传：拖入时高亮，松手自动上传。
+ setupDropUpload(uploadFiles);
 }
+
+ // 拖拽 / 粘贴图片到输入框：先在输入框上方显示缩略图预览（可移除），发送时随消息一起传给海报 Agent。
+ function setupDropUpload(uploadFiles){
+  const composer=document.querySelector('.composer-wrap');
+  const preview=$('attachPreview');
+  if(!composer||!preview)return;
+  let dragDepth=0;
+  const show=on=>{composer.classList.toggle('dragging',on);};
+  composer.addEventListener('dragenter',e=>{e.preventDefault();dragDepth++;show(true);});
+  composer.addEventListener('dragover',e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='copy';});
+  composer.addEventListener('dragleave',e=>{e.preventDefault();dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)show(false);});
+  composer.addEventListener('drop',async e=>{
+   e.preventDefault();dragDepth=0;show(false);
+   const files=[...(e.dataTransfer?.files||[])];
+   if(!files.length)return;
+   uploadFiles(files);
+  });
+  // 粘贴图片：直接截图/复制的图片也能贴进对话框，带预览。
+  const textarea=$('message');
+  if(textarea)textarea.addEventListener('paste',async e=>{
+   const items=[...(e.clipboardData?.items||[])];
+   const imgItem=items.find(it=>it.type&&it.type.startsWith('image/'));
+   if(!imgItem)return;
+   e.preventDefault();
+   const file=imgItem.getAsFile();
+   if(!file)return;
+   if(file.size>4*1024*1024){hooks.fail(Error('图片请控制在 4MB 以内。'));return;}
+   const dataURL=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('图片读取失败。'));r.readAsDataURL(file);});
+   setPendingImage(dataURL,'剪贴板图片');
+  });
+ }
+
+export {takePendingImage};

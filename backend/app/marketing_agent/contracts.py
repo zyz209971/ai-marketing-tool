@@ -95,6 +95,9 @@ class MessageInput(Contract):
     patch: dict = Field(default_factory=dict)
     expected_revision: int = Field(ge=0)
     web_search: bool = Field(default=True)
+    poster_url: str | None = Field(default=None, max_length=8_000_000)
+    style_template: str | None = Field(default=None, max_length=100)
+    copy_style: str | None = Field(default=None, max_length=20)
 
 
 class CreateConversation(Contract):
