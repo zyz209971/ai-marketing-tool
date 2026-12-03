@@ -22,10 +22,16 @@ python backend/scripts/run_agent_local.py                     # Windows 也可�
 
 ## 测试
 
+后端测试请按模块逐个运行（各模块在导入时创建自己的临时库，单进程混跑会互相干扰；CI 也这样执行）：
+
 ```bash
-python -m pytest backend/tests          # 后端
+cd backend
+for f in tests/test_*.py; do python -m pytest "$f" -q || break; done
+cd ..
 node --test frontend/tests/*.test.mjs   # 前端纯逻辑（*-browser.mjs 为本地 E2E 预演，需起服务+Playwright）
 ```
+
+> **Agent 运行时说明**：`backend/app/marketing_agent/runtime.py` 默认使用 `team.py` 的店长/专家编排；现有后端契约测试覆盖的是 LangGraph 运行时，因此 `backend/tests/test_marketing_agent.py` 会在导入应用前设置 `AGENT_LEGACY_GRAPH=true`，把测试进程固定到 `graph.py`。生产环境不设置该变量时仍走 `team.py`；需要回退旧编排时显式设置 `AGENT_LEGACY_GRAPH=true`。`team.py` 尚未覆盖附件补资料、单位收益测算和策略确认等旧契约，相关改动需另行补测试或先打通这些流程。
 
 ## 更新数据（团队同学看这里）
 
