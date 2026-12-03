@@ -196,21 +196,28 @@ async function load(){task=await get('/conversations/'+task.id);render();await h
 async function poll(runId){for(;;){const run=await get('/runs/'+runId);if(['succeeded','failed','cancelled'].includes(run.status)){await load();if(run.status==='failed')fail(Error(run.error));return;}await new Promise(r=>setTimeout(r,800));}}
 function renderRecovery(){
  $('sendRecovery')?.remove();
- const a=task?.id?sends.attempt(task.id):null;if(!a||a.state==='accepted')return;
- const rejected=a.state==='rejected';
+ const a=task?.id?sends.attempt(task.id):null;if(!a)return;
+ const accepted=a.state==='accepted',rejected=a.state==='rejected';
+ // 正常发送成功后不显示提示卡；只有轮询失败、结果未取回时才保留恢复入口。
+ if(accepted&&!a.pollFailed)return;
  const box=document.createElement('section');box.id='sendRecovery';box.className='card warning';
- box.innerHTML='<p>'+ (rejected?'本次提交未被接收，草稿已保留。请核对最新问题后修改或重新发送。':'上次发送结果尚未确认，草稿和原请求已保留。先检查接收状态，避免重复发送。')+'</p>'+(a.payload.text?'<p class="prose">'+escape(a.payload.text)+'</p>':'')+(!rejected?'<button id="checkSubmission">检查接收状态</button>':'');
+ box.innerHTML='<p>'+ (accepted?'消息已接收，但执行结果暂未取到。无需重复发送，可重新检查执行结果。':rejected?'本次提交未被接收，草稿已保留。请核对最新问题后修改或重新发送。':'上次发送结果尚未确认，草稿和原请求已保留。先检查接收状态，避免重复发送。')+'</p>'+(a.payload.text?'<p class="prose">'+escape(a.payload.text)+'</p>':'')+(!rejected?'<button id="checkSubmission">'+(accepted?'查看执行结果':'检查接收状态')+'</button>':'');
  $('chat').before(box);
  if(!rejected)$('checkSubmission').onclick=()=>recoverSubmission(false);
  if(a.state==='unknown'&&a.checkedAbsent){const button=document.createElement('button');button.textContent='按原内容重试';button.onclick=()=>recoverSubmission(true);box.append(button);}
 }
 function saveAttempt(a){sends.saveAttempt(task.id,a);renderRecovery();}
 function acceptAttempt(a,runId){
- a.state='accepted';a.runId=runId;saveAttempt(a);
+ a.state='accepted';a.runId=runId;a.pollFailed=false;saveAttempt(a);
  $('message').value=acceptedDraft($('message').value,a);sends.saveDraft(task.id,$('message').value);
  if(a.action==='answer'&&a.payload.question_id){sends.write('agent-batch:'+task.id+':'+a.payload.question_id,null);selectedAnswers={};}
 }
-async function finishAttempt(a){await poll(a.runId);sends.clearAttempt(task.id);renderRecovery();}
+async function finishAttempt(a){
+ try{await poll(a.runId);}
+ // 已接收但轮询失败：保留 run 记录，并显示“查看执行结果”恢复入口。
+ catch(e){a.pollFailed=true;saveAttempt(a);throw e;}
+ sends.clearAttempt(task.id);renderRecovery();
+}
 async function cancelActive(){
  if(!activeRunId)return;
  const runId=activeRunId;activeRunId=null;
