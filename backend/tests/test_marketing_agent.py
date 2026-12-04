@@ -7,7 +7,11 @@ from uuid import uuid4
 from unittest.mock import patch
 
 RUNTIME = tempfile.TemporaryDirectory()
+# This suite covers the durable LangGraph runtime (checkpoints, interrupts, intake,
+# strategy confirmation). runtime.invoke defaults to team.py in production, so pin
+# the isolated test process to the graph implementation it is asserting against.
 os.environ.update(APP_SKIP_DOTENV='true', APP_DATA_DIR=RUNTIME.name, USE_MOCK='true',
+                  AGENT_LEGACY_GRAPH='true',
                   BRAND_DATABASE_URL='sqlite:///'+(Path(RUNTIME.name)/'brand.db').as_posix(),
                   BRAND_STORAGE_DIR=str(Path(RUNTIME.name)/'files'), WORKSPACE_LOCAL_ONLY='false',
                   APP_ACCESS_KEY='', SEED_DEMO_DATA='false')

@@ -28,18 +28,19 @@ jobs:
       - name: Python 语法编译检查（backend）
         run: python -m compileall -q backend/app backend/scripts
 
+      - name: 默认 team.py 运行时契约
+        working-directory: backend
+        run: python -m pytest tests/test_team_runtime.py -q
+
       # 各测试模块在模块级创建临时 SQLite 并共享 engine，单进程混跑会互相干扰，
-      # 因此按模块逐个运行（详见 AGENTS.md「命令速查」）。旧代码尚无 backend/tests 时跳过。
+      # 因此按模块逐个运行（详见 AGENTS.md「命令速查」）。默认运行时契约已在上一步运行。
       - name: 后端测试（pytest 按模块逐个运行）
         working-directory: backend
         shell: bash
         run: |
-          if ! ls tests/test_*.py >/dev/null 2>&1; then
-            echo "backend/tests 尚不存在，跳过（旧代码基线）"
-            exit 0
-          fi
           status=0
           for f in tests/test_*.py; do
+            if [ "$f" = tests/test_team_runtime.py ]; then continue; fi
             echo "== $f =="
             python -m pytest "$f" -q || status=1
           done

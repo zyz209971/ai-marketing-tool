@@ -9,6 +9,7 @@ async function harness({reject=false,lost=false,pollFails=false,question=false,o
   const nodes=new Map(),disk=new Map(),calls=[];
   class Element {
     constructor(id=''){this.id=id;this.value='';this.dataset={};this.hidden=false;this.innerHTML='';this.classList={remove(){},toggle(){}};this.listeners={};}
+    querySelector(){return null;}
     querySelectorAll(){return [];}
     addEventListener(name,cb){this.listeners[name]=cb;}
     before(element){nodes.set(element.id,element);if(element.innerHTML.includes('checkSubmission'))nodes.set('checkSubmission',new Element('checkSubmission'));}
@@ -41,7 +42,7 @@ async function harness({reject=false,lost=false,pollFails=false,question=false,o
   if(question)storage.setItem('agent-batch:task:q',JSON.stringify({q1:{choice_id:'xiaohongshu'}}));
   const injected=source.replace(/^import .*send-state.js';$/m,'const {createSendState,prepareAttempt,restoredDraft,acceptedDraft,submissionPath}=globalThis.__agentTest.sendState;')
     .replace(/^import .*services\/api.js';$/m,'const {request}=globalThis.__agentTest;const verifyAccess=()=>{};')
-    .replace(/^import .*agent-workspace.js';$/m,"const attachmentCards=()=>'',bindAttachmentCards=()=>{},setupWorkspace=()=>{};");
+    .replace(/^import .*agent-workspace.js';$/m,"const attachmentCards=()=>'',bindAttachmentCards=()=>{},setupWorkspace=()=>{},takePendingImage=()=>null;");
   const controller=await import('data:text/javascript;base64,'+Buffer.from(injected+'\n// '+sequence++).toString('base64'));
   await controller.initializeAgent({taskId:'task'});
   const settle=async()=>{for(let i=0;i<30;i++){await new Promise(resolve=>setImmediate(resolve));if(!controller.currentAgent().busy)return;}throw Error('controller stayed busy');};
