@@ -24,6 +24,7 @@ from uuid import uuid4
 
 from . import business
 from .contracts import Brief
+from .poster_feedback import clean_poster_points, is_poster_comment, parse_poster_points, visual_poster_edits
 from ..config import AGENT_USE_MOCK as USE_MOCK
 
 # 商品名 → demo 商品外的常见别名（用户可能用口语/别名称呼模拟商品）。
@@ -388,7 +389,7 @@ def _manager_dispatch(state: dict) -> dict:
             if _looks_like_poster_feedback(t, last):
                 state['_poster_revision'] = t
                 intent = 'poster'
-            elif intent == 'chat' or (last and intent == 'poster'):
+            elif intent == 'chat' or (last and intent == 'poster' and '卖点' not in t):
                 # 规则不确定（落到兜底 chat / 有上一张海报但没识别出反馈）→ 调轻量 flash 模型
                 # 判一次意图。失败/超时/离线都退回规则结果，不影响可用性。
                 llm = _llm_intent(t, state)
@@ -1109,7 +1110,7 @@ def _ask_poster_choices(product_name: str | None = None) -> dict:
     suggestions.append('就用这些卖点')
     if name:
         reply = (f"好嘞，给「{name}」做海报。先选一个风格模板，再挑想突出的卖点（卖点可多选），"
-                 f"选好点「确定」我就出图：")
+                 "选好点「确定」我就出图。也可以输入「卖点：你的文案」。")
     else:
         reply = ("好嘞，做海报。先选一个风格模板，再挑想突出的卖点（卖点可多选），"
                  "选好点「确定」；产品名也可以直接一起告诉我：")
@@ -1122,7 +1123,8 @@ def _ask_poster_points(product_name: str) -> dict:
     opts = _default_point_options(product_name)
     suggestions = ['卖点·' + p for p in opts]
     suggestions.append('就用这些卖点')
-    reply = f"模板选好了。给「{product_name}」挑想突出的卖点吧（可多选，点一个亮一个，选好点「确定」；也可直接输入）："
+    reply = (f"给「{product_name}」挑想突出的卖点吧。可多选后点「确定」，"
+             "也可以输入「卖点：你的文案」。")
     return {'reply': reply, 'stage': 'collecting', 'pending_fields': ['points'],
             'options': [], 'suggestions': suggestions}
 
@@ -1180,49 +1182,48 @@ def _strip_template_text(text: str, template_id: str) -> str:
     return t
 
 
-def _poster_revise_from_feedback(state: dict, revision: str, image=None, rag=None) -> dict:
-    """对上一张海报的修改反馈：沿用模板 + 卖点 + 产品，把修改意见拼进提示词重新出图。
-
-    用户不按「换个卖点」流程走、直接说「太丑了/杯子不用透明的」时走这里。
-    """
+def _poster_revise_from_feedback(state: dict, revision: str) -> dict:
+    """使用从反馈中提取的视觉调整重新出图。"""
     from .style_templates import apply_template
-    from ..providers import image as image_mod
-    from .. import rag as rag_mod
-    image = image or image_mod
-    rag = rag or rag_mod
+    from ..providers import image
+
     last = state.get('last_poster') or {}
-    name = last.get('name') or (state.get('text') or '').strip()
+    name = last.get('name')
+    edits = visual_poster_edits(revision)
+    stage = 'collecting' if state.get('pending_poster') else 'completed'
+    if not name or not edits:
+        return {'stage': stage,
+                'reply': '这张海报具体想改哪里？比如「背景换成米白色」或「杯身改为不透明材质」。'}
+
+    edits = {**(last.get('visual_edits') or {}), **edits}
     template_id = state.get('style_template') or 'heytea'
-    points = last.get('points') or _default_points(name)
+    points = '；'.join(clean_poster_points(last.get('points') or '')) or _default_points(name)
     product = _resolve_product({**state, 'text': name}) or {}
     price = (product.get('price') or '')
     parsed = apply_template(template_id, name)
-    # 修改意见注入：整体风格不变，只落实用户这条修改。
-    # 注意 build_prompt 会用产品信息重建 subject，所以修改要求拼进 scene（原样透传）。
-    parsed['scene'] = (parsed.get('scene', '') +
-                       f"。用户对上一版海报的修改要求：{revision}。"
-                       f"请在保持整体构图、风格、配色和文字版式不变的前提下，精确落实这条修改")
     product_context = {'product_name': name, 'brand': product.get('brand', ''),
                        'category': product.get('category', ''), 'text': points}
-    prompt = image.build_prompt(parsed, name, points, price, product_context)
+    prompt = image.build_prompt(parsed, name, points, price, product_context,
+                                visual_edits=list(edits.values()))
     result = image.generate_image(prompt)
+    if result.get('error'):
+        return {'stage': stage, 'reply': '这次生图失败，上一版海报已保留。可以稍后重试。'}
     poster = {'id': uuid4().hex, 'kind': 'poster',
               'title': f"{name} 产品海报（按反馈修改）",
               'image': result, 'prompt': prompt, 'points': points,
               'version': len(state.get('artifacts', [])) + 1,
               'mock': result.get('mock', False), 'stale': False,
               'product_context': product_context}
-    note = '' if not result.get('error') else f"（出图服务提示：{result['error']}）"
     return {'artifacts': [*state.get('artifacts', []), poster],
             'stage': 'completed', 'pending_fields': [], 'options': [],
             'pending_poster': None,
-            'last_poster': {'name': name, 'points': points},
-            'reply': f"改好了（{name}），这条修改已经落实，往下看。{note}",
+            'last_poster': {'name': name, 'points': points, 'visual_edits': edits},
+            'reply': f"改好了（{name}），往下看。",
             'suggestions': ['换个卖点重新出图', '重新生成海报']}
 
 
 # 海报修改反馈的识别词：上一张海报存在时，句子里出现这些词（且没提别的任务域）→ 视为改图意见。
-_FEEDBACK_CUES = ('丑', '好看', '难看', '不喜欢', '喜欢', '改一下', '改一改', '修改', '换个', '换一下',
+_FEEDBACK_CUES = ('丑', '好看', '难看', '不喜欢', '喜欢', '不满意', '改一下', '改一改', '修改', '换个', '换一下',
                   '透明', '杯子', '瓶身', '配色', '颜色', '背景', '字体', '花哨', '简约', '质感',
                   '材质', '留白', '小人儿', '太满', '太挤', '太空', '亮一点', '暗一点')
 # 提到这些词说明用户在说别的任务域（文案/活动/数据），不是在改海报。
@@ -1306,20 +1307,24 @@ def _poster_designer(state: dict) -> dict:
     # 选了再出图（未指定产品名时同时追问产品）。pending_poster 机制仿照 pending_copy。
     from .style_templates import TEMPLATE_CHOICES
     # 海报修改反馈轮：用户没按流程走、直接对上一张海报提修改意见（「太丑了/杯子不透明」），
-    # 沿用上一张的模板+卖点，把修改意见拼进提示词直接重出，不再问模板/卖点。
+    # 等模板或卖点时也优先处理对上一版的视觉反馈。
     revision = state.pop('_poster_revision', None)
-    if revision and state.get('last_poster'):
-        return _poster_revise_from_feedback(state, revision, image, rag)
+    pending = state.get('pending_poster')
+    raw = state.get('text') or ''
+    last = state.get('last_poster')
+    comment = is_poster_comment(raw)
+    if last and (revision or comment or (pending and _looks_like_poster_feedback(raw, last))):
+        return _poster_revise_from_feedback(state, revision or raw)
+    if not last and comment:
+        return {'stage': 'collecting', 'reply': '暂时没有可编辑的海报。先告诉我想给哪款产品做海报。'}
     template_id = state.get('style_template') or b.get('style_template')
     poster_url = state.pop('poster_url_once', None) or b.get('poster_url')
-    pending = state.get('pending_poster')
     if pending and pending.get('awaiting') == 'points':
         # 卖点选择轮（首图与「换个卖点」共用）：模板已定，这轮选卖点（卖点·X 多选，或自定义输入）。
         name = pending.get('product_name') or (state.get('last_poster') or {}).get('name')
         template_id = state.get('style_template') or pending.get('template_id')
         opts = _default_point_options(name)
-        raw = state.get('text', '') or ''
-        chosen = _parse_chosen_points(_strip_template_text(raw, template_id) if template_id else raw, opts)
+        chosen = parse_poster_points(raw, opts)
         if chosen is None:
             # 没识别到卖点：先问 flash 这句是不是对上一张海报的修改意见（用户可能答非所问）。
             revise = _poster_revise_from_feedback(state, raw) if (
@@ -1340,10 +1345,7 @@ def _poster_designer(state: dict) -> dict:
         tmpl = _parse_template_choice(text0) or pending.get('template_id')
         stripped = _strip_template_text(text0, tmpl) if tmpl else text0
         opts = _default_point_options(pending.get('product_name') or '')
-        # 只有这句明确在说卖点（含「卖点/就用这些/默认」）才解析，避免产品名被误当卖点。
-        chosen = None
-        if re.search(r'卖点|就用这些|默认|直接写|开写', text0):
-            chosen = _parse_chosen_points(re.sub(r'卖点[·、：:\s]*', ' ', text0), opts)
+        chosen = parse_poster_points(text0, opts)
         if not tmpl:
             # 还没选模板：记住这轮挑好的卖点（若有），补问产品名（若剥离出了）后再问一次。
             if chosen:

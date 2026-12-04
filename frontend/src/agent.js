@@ -72,7 +72,7 @@ function posterImage(a){
  let src='';
  if(img.format==='url'&&img.url)src=img.url;
  else if(img.base64){
-  const mime=img.format==='svg+xml'?'image/svg+xml':(img.format==='png'?'image/png':'image/jpeg');
+  const mime={'svg+xml':'image/svg+xml',png:'image/png',webp:'image/webp'}[img.format]||'image/jpeg';
   src=`data:${mime};base64,${img.base64}`;
  }
  if(!src)return '<p class="note">海报图片未返回，请重试。</p>';
@@ -82,7 +82,7 @@ function posterImage(a){
 function artifactCard(a){
  if(a.kind==='poster'){
   const pts=(a.points||'').split(/[；;]/).map(x=>x.trim()).filter(Boolean);
- const ptList=pts.length?`<div class="points-list">${pts.map((p,i)=>`<span class="point-chip"><b>${String.fromCharCode(65+i)}</b>${escape(p)}</span>`).join('')}</div><details class="points-more"><summary>补充卖点，重新生成</summary><p class="note">直接在下方输入框写，例如：加一条“低卡低糖”，我再按新卖点出图。</p></details>`:'';
+ const ptList=pts.length?`<div class="points-list">${pts.map((p,i)=>`<span class="point-chip"><b>${String.fromCharCode(65+i)}</b>${escape(p)}</span>`).join('')}</div><details class="points-more"><summary>修改卖点</summary><p class="note">点「换个卖点重新出图」，再选择卖点或输入「卖点：低卡低糖」。</p></details>`:'';
  return `<section class="card artifact poster-card ${a.stale?'stale':''}" data-artifact="${escape(a.id)}"><div class="row"><h2>产品海报</h2><span class="pill">v${a.version}${a.stale?' · 历史版本':''}</span></div><h3>${escape(a.title)}</h3>${posterImage(a)}${ptList}${a.prompt?'<details><summary>查看生图提示词</summary><p class="prose">'+escape(a.prompt)+'</p></details>':''}</section>`;
  }
  return `<section class="card artifact ${a.stale?'stale':''}" data-artifact="${escape(a.id)}"><div class="row"><h2>为你准备的文案</h2><span class="pill">v${a.version}${a.stale?' · 历史版本':''}</span></div><h3>${escape(a.title)}</h3><div class="prose">${escape(a.body)}</div>${artifactEvidence(a)}<button class="copy" data-copy="${escape(a.id)}">复制文案</button></section>`;

@@ -1,5 +1,6 @@
 """生图：使用独立的图片 API 根据结构化提示词生成产品海报。"""
 import base64
+from urllib.parse import urlsplit
 
 from openai import OpenAI
 
@@ -42,6 +43,8 @@ def build_prompt(
     selling_points: str,
     price: str,
     product_context: dict | None = None,
+    *,
+    visual_edits: list[str] | None = None,
 ) -> str:
     """把结构化提示词 + 产品信息拼成最终文生图提示词（只替换主体，其余复用）。"""
     verified_name = (product_context or {}).get("product_name") or product_name
@@ -79,6 +82,8 @@ def build_prompt(
             segments.append(v)
         else:
             segments.append(f"{label}：{v}")
+    if visual_edits:
+        segments.insert(-1, "视觉调整：优先执行以下画面调整，保留其余设定。" + "；".join(visual_edits))
     return "，".join(segments)
 
 
@@ -96,24 +101,39 @@ def _mock_image(prompt: str) -> dict:
     return {"format": "svg+xml", "base64": b64, "prompt": prompt, "mock": True}
 
 
+def _generate_openrouter_image(client: OpenAI, prompt: str) -> dict | None:
+    response = client.chat.completions.create(
+        model=IMAGE_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        extra_body={"modalities": ["image", "text"]},
+    )
+    images = response.choices[0].message.model_dump().get("images") or []
+    if images:
+        data_url = images[0].get("image_url", {}).get("url", "")
+        media_type, _, encoded = data_url.partition(",")
+        if encoded and media_type in ("data:image/png;base64", "data:image/jpeg;base64", "data:image/webp;base64"):
+            return {"format": media_type.split("/", 1)[1].split(";", 1)[0],
+                    "base64": encoded, "prompt": prompt, "mock": False}
+    return None
+
+
 def generate_image(prompt: str, size: str = "1024x1024") -> dict:
     if USE_IMAGE_MOCK:
         return _mock_image(prompt)
 
     try:
         client = OpenAI(api_key=IMAGE_API_KEY, base_url=IMAGE_BASE_URL)
-        resp = client.images.generate(
-            model=IMAGE_MODEL,
-            prompt=prompt,
-            size=size,
-            n=1,
-        )
-        data = resp.data[0]
-        # OpenAI 兼容接口可能返回 url 或 b64_json
-        if getattr(data, "url", None):
-            return {"format": "url", "url": data.url, "prompt": prompt, "mock": False}
-        if getattr(data, "b64_json", None):
-            return {"format": "png", "base64": data.b64_json, "prompt": prompt, "mock": False}
+        if urlsplit(IMAGE_BASE_URL).hostname == "openrouter.ai":
+            result = _generate_openrouter_image(client, prompt)
+            if result:
+                return result
+        else:
+            resp = client.images.generate(model=IMAGE_MODEL, prompt=prompt, size=size, n=1)
+            data = resp.data[0]
+            if getattr(data, "url", None):
+                return {"format": "url", "url": data.url, "prompt": prompt, "mock": False}
+            if getattr(data, "b64_json", None):
+                return {"format": "png", "base64": data.b64_json, "prompt": prompt, "mock": False}
         m = _mock_image(prompt)
         m["error"] = "生图接口没有返回图片 URL 或 Base64 数据"
         return m
