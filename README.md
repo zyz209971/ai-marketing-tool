@@ -31,7 +31,7 @@ cd ..
 node --test frontend/tests/*.test.mjs   # 前端纯逻辑（*-browser.mjs 为本地 E2E 预演，需起服务+Playwright）
 ```
 
-> **Agent 运行时说明**：`backend/app/marketing_agent/runtime.py` 默认使用 `team.py` 的店长/专家编排；现有后端契约测试覆盖的是 LangGraph 运行时，因此 `backend/tests/test_marketing_agent.py` 会在导入应用前设置 `AGENT_LEGACY_GRAPH=true`，把测试进程固定到 `graph.py`。生产环境不设置该变量时仍走 `team.py`；需要回退旧编排时显式设置 `AGENT_LEGACY_GRAPH=true`。`team.py` 尚未覆盖附件补资料、单位收益测算和策略确认等旧契约，相关改动需另行补测试或先打通这些流程。
+CI 单独运行 `backend/tests/test_team_runtime.py`，在未设置 `AGENT_LEGACY_GRAPH` 时通过 API 验证 `team.py` 的多轮海报生成和经营分析。`backend/tests/test_marketing_agent.py` 及复用其测试配置的旧契约测试显式设置 `AGENT_LEGACY_GRAPH=true`，继续验证 `graph.py` 的断点恢复、附件补资料、单位收益测算和策略确认。部署未设置该变量时走 `team.py`，显式设置为 `true` 可切回 LangGraph。
 
 ## 更新数据（团队同学看这里）
 
