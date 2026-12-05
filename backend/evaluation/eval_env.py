@@ -75,6 +75,8 @@ def load_eval_env(path: str | Path | None = None, *, required: bool = False) -> 
             f"评测模型配置缺少：{', '.join(missing)}；请填写 {selected} 或使用 --allow-business-env 调试。"
         )
     vision_model = value("EVAL_VISION_MODEL")
+    judge_vision_provider = value("EVAL_JUDGE_VISION_PROVIDER") or "qwen"
+    judge_vision_model = value("EVAL_JUDGE_VISION_MODEL") or vision_model
     intent_model = value("EVAL_INTENT_MODEL") or copy_model
     embed_model = value("EVAL_EMBED_MODEL")
     embed_dimensions = value("EVAL_EMBED_DIMENSIONS") or "1024"
@@ -105,6 +107,8 @@ def load_eval_env(path: str | Path | None = None, *, required: bool = False) -> 
         "VISION_BASE_URL": qwen_base,
         "VISION_API_KEY": qwen_key,
         "VISION_MODEL": vision_model or "",
+        "EVAL_JUDGE_VISION_PROVIDER": judge_vision_provider,
+        "EVAL_JUDGE_VISION_MODEL": judge_vision_model or "",
         "EMBED_BASE_URL": embed_base,
         "EMBED_API_KEY": embed_key if embed_model else "",
         "EMBED_MODEL": embed_model,
@@ -129,6 +133,8 @@ def load_eval_env(path: str | Path | None = None, *, required: bool = False) -> 
         "agent_model": agent_model,
         "image_model": image_model,
         "vision_model": vision_model,
+        "judge_vision_provider": judge_vision_provider,
+        "judge_vision_model": judge_vision_model,
         "judge_model": judge_model,
         "embed_model": embed_model,
         "embed_dimensions": embed_dimensions,

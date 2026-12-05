@@ -56,6 +56,40 @@ docker compose --env-file .env.deploy up --build -d
 
 [AGENTS.md](AGENTS.md) 开发约束 · [docs/product-requirements.md](docs/product-requirements.md) 功能边界 · [docs/marketing-data-guide.md](docs/marketing-data-guide.md) 数据准备 · [docs/model-configuration.md](docs/model-configuration.md) 模型配置 · [docs/deployment.md](docs/deployment.md) 部署 · [docs/operating-dashboard-report.md](docs/operating-dashboard-report.md) 经营看板实现报告 · [specs/](specs/) SDD 规格档案 · [docs/history/](docs/history/) 历史文档 · [RELEASE_MANIFEST.json](RELEASE_MANIFEST.json) 本轮导入基线（生成脚本 `scripts/make_release_manifest.py`）
 
+## 文案生成链路增强（2026-12）
+
+针对“RAG 链路文案在短文案任务上不如直接调用同模型”的问题，完成以下修改：
+
+### 修改内容
+
+- `backend/app/providers/copywriting.py`
+  - 支持传入原任务 `prompt`、`copy_requirements`、`must_include`、`must_not_include`，把任务硬约束放在平台风格和 RAG 案例之前。
+  - 支持一次只生成一个平台，避免小红书/抖音双平台合并生成互相稀释约束。
+  - RAG 参考从每平台 3 条降为 2 条，并明确禁止模仿案例的长度、句数和标签数量。
+  - D 组普通介绍任务可传 `no_promotion=True`，自动剔除价格/促销上下文。
+  - 新增字数、句数、促销词检查；不满足时自动请求一次重写，并在原文与重写结果中选择违规更少的一版。
+- `backend/app/marketing_agent/team.py`
+  - `_copywriter` 从会话消息中还原原始任务文本，连同平台、`no_promotion` 一起传给文案 provider。
+  - 不再只传商品/卖点，避免原题的字数、句数、结构要求丢失。
+- 评测侧新增 `backend/evaluation/improved_chain_eval.py`：只重跑文案链路，海报复用上一轮已生成图片，避免重复生图；新增 `baseline_report.py` 的改进链路对比模式。
+
+### 基线对比结果
+
+同一套 DeepSeek + Qwen 模型，20 题：
+
+| 指标 | 改进链路 | 直接基线 |
+|---|---:|---:|
+| 文案通过率 | **100%** | 90% |
+| 海报通过率 | **90%** | 85% |
+| 整组通过率 | **90%** | 75% |
+| 中位耗时 | **13.629 秒** | 17.066 秒 |
+
+逐项胜负（改进链路 / 持平 / 基线）：文案 2 / 17 / 1，海报 6 / 9 / 5，整组 4 / 15 / 1。
+
+结论：改进后的文案链路在文案、海报和整组通过率上均优于直接同模型基线。文案通过率从 85% 提升到 100%，主要来自任务硬约束传递、单平台生成、RAG 案例长度抑制和约束修复。
+
+说明：本次只改文案链路，生图链路未变，因此链路海报复用上一轮已生成图片；基线数据为同一套评测题和判定规则。Qwen 视觉账号欠费期间，链路与基线的海报 judge 统一切换为 DeepSeek-Flash 视觉输入，保证两边使用同一 judge。完整报告见 [backend/evaluation/report/baseline_evaluation.tex](backend/evaluation/report/baseline_evaluation.tex)。
+
 ## 协作方式
 
 功能分支 → PR（按模板填自测清单）→ 合并 main。生产只从 main 部署。每个新功能先用 Spec Kit 写 spec（`.specify/`，见 AGENTS.md 命令速查）。

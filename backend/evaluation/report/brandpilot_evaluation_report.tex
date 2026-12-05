@@ -76,7 +76,7 @@
 \begin{itemize}
 \tightlist
 \item
-  生成时间：2026-12-05 09:59
+  生成时间：2026-12-05 13:50
 \item
   运行目录：\texttt{evaluation/outputs/final-both/20261203-152133-both}
 \item
@@ -98,13 +98,13 @@
 \texttt{deepseek-flash}（DeepSeek，\texttt{api.deepseek.com}） \\
 生图 &
 \texttt{qwen-image-2.1-pro}（Qwen，\texttt{maas.qianwenaiapi.com}） \\
-视觉 judge & \texttt{qwen3-vl-plus}（Qwen） \\
+视觉 judge & \texttt{deepseek-flash}（deepseek） \\
 Embedding & \texttt{text-embedding-v3} / 1024 维 \\
 API Key & 已从报告中省略 \\
 \end{longtable}
 
-说明：DeepSeek 与 Qwen 使用独立 API；Qwen 生图/视觉/Embedding 走可用的
-Qwen 兼容端点。
+说明：DeepSeek 与 Qwen 使用独立 API；生图/Embedding 走 Qwen 端点，海报
+judge 使用 DeepSeek-Flash 视觉输入以保持两边同一 judge。
 
 \subsection{二、核心结果}\label{ux4e8cux6838ux5fc3ux7ed3ux679c}
 
@@ -118,8 +118,8 @@ Qwen 兼容端点。
 首轮图文均生成率 & 100.0\% & 0.0\% \\
 最终图文均生成率 & 100.0\% & 100.0\% \\
 文案通过率（可直接发+小改） & 85.0\% & 85.0\% \\
-海报通过率（可直接发+小改） & 80.0\% & 80.0\% \\
-整组通过率 & 65.0\% & 65.0\% \\
+海报通过率（可直接发+小改） & 90.0\% & 80.0\% \\
+整组通过率 & 70.0\% & 65.0\% \\
 中位耗时（首轮图文均生成） & 16.844 秒 & --- \\
 最终完成中位耗时 & 16.844 秒 & 21.355 秒 \\
 \end{longtable}
@@ -139,7 +139,7 @@ Qwen 兼容端点。
 \begin{itemize}
 \tightlist
 \item
-  provider：需重做 4 / 小改可发 14 / 可直接发 2
+  provider：小改可发 10 / 可直接发 8 / 需重做 2
 \item
   e2e：小改可发 14 / 可直接发 2 / 需重做 4
 \end{itemize}
@@ -155,7 +155,7 @@ e2e 整组通过 \\
 \bottomrule\noalign{}
 \endlastfoot
 A & 5 & 5 & 4 & 0 & 4 \\
-B & 5 & 5 & 2 & 0 & 2 \\
+B & 5 & 5 & 3 & 0 & 2 \\
 C & 5 & 5 & 4 & 0 & 5 \\
 D & 5 & 5 & 3 & 0 & 2 \\
 \end{longtable}
@@ -169,11 +169,11 @@ D & 5 & 5 & 3 & 0 & 2 \\
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-01 生椰拿铁 & 1/4 & 2/4 \\
+01 生椰拿铁 & 2/4 & 2/4 \\
 02 鲜萃轻轻茉莉 & 4/4 & 3/4 \\
 03 抹茶奶酪拿铁 & 3/4 & 3/4 \\
-04 标准美式 & 2/4 & 2/4 \\
-05 生椰杨枝甘露 & 3/4 & 3/4 \\
+04 标准美式 & 1/4 & 2/4 \\
+05 生椰杨枝甘露 & 4/4 & 3/4 \\
 \end{longtable}
 
 \subsection{五、逐题对照}\label{ux4e94ux9010ux9898ux5bf9ux7167}
@@ -188,25 +188,25 @@ id & 平台 & 商品 & 首轮状态 & 文案 & 海报 & 整组 \\
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-A01 & 小红书 & 生椰拿铁 & 图文均生成 & 需重做 & 需重做 & 否 \\
+A01 & 小红书 & 生椰拿铁 & 图文均生成 & 需重做 & 小改可发 & 否 \\
 A02 & 抖音图文 & 鲜萃轻轻茉莉 & 图文均生成 & 小改可发 & 小改可发 & 是 \\
-A03 & 抖音图文 & 抹茶奶酪拿铁 & 图文均生成 & 小改可发 & 小改可发 & 是 \\
+A03 & 抖音图文 & 抹茶奶酪拿铁 & 图文均生成 & 小改可发 & 可直接发 & 是 \\
 A04 & 小红书 & 标准美式 & 图文均生成 & 小改可发 & 小改可发 & 是 \\
 A05 & 小红书 & 生椰杨枝甘露 & 图文均生成 & 可直接发 & 小改可发 & 是 \\
-B01 & 抖音图文 & 生椰拿铁 & 图文均生成 & 需重做 & 小改可发 & 否 \\
-B02 & 小红书 & 鲜萃轻轻茉莉 & 图文均生成 & 小改可发 & 小改可发 & 是 \\
-B03 & 抖音图文 & 抹茶奶酪拿铁 & 图文均生成 & 可直接发 & 可直接发 & 是 \\
+B01 & 抖音图文 & 生椰拿铁 & 图文均生成 & 需重做 & 可直接发 & 否 \\
+B02 & 小红书 & 鲜萃轻轻茉莉 & 图文均生成 & 小改可发 & 可直接发 & 是 \\
+B03 & 抖音图文 & 抹茶奶酪拿铁 & 图文均生成 & 可直接发 & 小改可发 & 是 \\
 B04 & 小红书 & 标准美式 & 图文均生成 & 可直接发 & 需重做 & 否 \\
-B05 & 抖音图文 & 生椰杨枝甘露 & 图文均生成 & 可直接发 & 需重做 & 否 \\
-C01 & 小红书 & 生椰拿铁 & 图文均生成 & 可直接发 & 小改可发 & 是 \\
+B05 & 抖音图文 & 生椰杨枝甘露 & 图文均生成 & 可直接发 & 可直接发 & 是 \\
+C01 & 小红书 & 生椰拿铁 & 图文均生成 & 可直接发 & 可直接发 & 是 \\
 C02 & 小红书 & 鲜萃轻轻茉莉 & 图文均生成 & 小改可发 & 小改可发 & 是 \\
-C03 & 抖音图文 & 抹茶奶酪拿铁 & 图文均生成 & 可直接发 & 小改可发 & 是 \\
+C03 & 抖音图文 & 抹茶奶酪拿铁 & 图文均生成 & 可直接发 & 可直接发 & 是 \\
 C04 & 小红书 & 标准美式 & 图文均生成 & 需重做 & 小改可发 & 否 \\
 C05 & 抖音图文 & 生椰杨枝甘露 & 图文均生成 & 可直接发 & 可直接发 & 是 \\
-D01 & 抖音图文 & 生椰拿铁 & 图文均生成 & 小改可发 & 小改可发 & 否 \\
+D01 & 抖音图文 & 生椰拿铁 & 图文均生成 & 小改可发 & 可直接发 & 是 \\
 D02 & 小红书 & 鲜萃轻轻茉莉 & 图文均生成 & 小改可发 & 小改可发 & 是 \\
 D03 & 小红书 & 抹茶奶酪拿铁 & 图文均生成 & 可直接发 & 需重做 & 否 \\
-D04 & 抖音图文 & 标准美式 & 图文均生成 & 可直接发 & 小改可发 & 是 \\
+D04 & 抖音图文 & 标准美式 & 图文均生成 & 可直接发 & 小改可发 & 否 \\
 D05 & 小红书 & 生椰杨枝甘露 & 图文均生成 & 小改可发 & 小改可发 & 是 \\
 \end{longtable}
 
@@ -261,29 +261,29 @@ D05 & 生椰杨枝甘露 & 均未生成 & 图文均生成 & 可直接发 & 小�
 \begin{itemize}
 \tightlist
 \item
+  \texttt{OTHER}：14 次
+\item
   \texttt{COPY\_REQUIREMENT}：10 次
-\item
-  \texttt{EXTRA\_TEXT}：7 次
-\item
-  \texttt{OTHER}：6 次
-\item
-  \texttt{MISSING\_TEXT}：4 次
 \item
   \texttt{POSTER\_REQUIREMENT}：4 次
 \item
-  \texttt{MINOR\_FONT\_STYLE}：4 次
-\item
-  \texttt{WRONG\_TEXT}：3 次
-\item
   \texttt{STRUCTURE}：2 次
-\item
-  \texttt{POSTER\_MISSING\_FACT}：2 次
 \item
   \texttt{COPY\_LENGTH}：1 次
 \item
   \texttt{MISSING\_CHEESE\_TEXTURE\_OPENING}：1 次
 \item
   \texttt{MINOR\_CLASSIFICATION\_AMBIGUITY}：1 次
+\item
+  \texttt{MISSING\_AUDIENCE}：1 次
+\item
+  \texttt{MISSING\_OPENING\_QUESTION}：1 次
+\item
+  \texttt{WRONG\_FACT}：1 次
+\item
+  \texttt{COPY\_MISSING\_FACT}：1 次
+\item
+  \texttt{OUT\_OF\_SCOPE}：1 次
 \end{itemize}
 
 \subsubsection{6.2

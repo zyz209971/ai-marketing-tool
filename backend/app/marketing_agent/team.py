@@ -991,6 +991,21 @@ def _copywriter(state: dict) -> dict:
     from ..providers import copywriting
     from .. import rag
     user_text = state.get('text', '') or ''
+    # 原任务里的硬约束（字数/句数/只介绍口感等）必须传给文案模型；
+    # 仅传商品/卖点会让模型按平台长文模板自由发挥。
+    user_messages = [
+        item.get('content', '') for item in (state.get('messages') or [])
+        if item.get('role') == 'user' and (item.get('content') or '').strip()
+    ]
+    task_prompt = user_messages[0] if user_messages else user_text
+    if user_text and user_text not in task_prompt:
+        task_prompt = (task_prompt + "\n" + user_text).strip()
+    task_prompt = task_prompt[:2500]
+    platform_label = {'xiaohongshu': '小红书', 'douyin': '抖音'}.get(b.get('platform'))
+    no_promotion = bool(re.search(
+        r'不.*(?:促销|折扣|优惠)|只介绍商品和口感|不提.*(?:折扣|销量)|不要出现促销',
+        task_prompt,
+    ))
 
     # —— 风格判定（本轮这句里是否有显式风格词/字段）——
     style = state.get('copy_style') or b.get('copy_style') or None
@@ -1058,7 +1073,14 @@ def _copywriter(state: dict) -> dict:
         references = rag.search_for_platforms(query, copywriting.PLATFORMS.keys(), top_k=3)
     except Exception:
         references = {}
-    copies = copywriting.generate_copy(name, points, price, references, product_context=product_context, style=style)
+    copies = copywriting.generate_copy(
+        name, points, price, references,
+        product_context=product_context,
+        style=style,
+        platform=platform_label,
+        task_prompt=task_prompt,
+        no_promotion=no_promotion,
+    )
     is_mock = getattr(copywriting, 'USE_MOCK', True) or not copywriting.has_api_key()
     # 收集 RAG 命中的 source_refs（文档 id），写进 artifact 供前端「查看依据」展示。
     source_refs = []

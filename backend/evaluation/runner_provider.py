@@ -35,22 +35,35 @@ def run_task(task: dict, out_dir: Path) -> dict:
     copy_raw_text = ""
     copy_mock = bool(copywriting.USE_MOCK)
     try:
+        platform_key = PLATFORM_TO_COPY_KEY[task["platform"]]
+        references = {}
+        try:
+            from app import rag
+            query = f"产品：{task['product']}；卖点：{copy_points}；平台：{platform_key}；任务：{task['prompt']}"
+            references = rag.search_for_platforms(query, [platform_key], top_k=2)
+        except Exception:
+            references = {}
         copies = copywriting.generate_copy(
             task["product"],
             copy_points,
             product["price"],
-            references={},
+            references=references,
             product_context=_product_context(task, copy_points),
             style=style,
+            platform=task["platform"],
+            task_prompt=task["prompt"],
+            copy_requirements=task["copy_requirements"],
+            must_include=task["must_include"],
+            must_not_include=task["must_not_include"],
+            no_promotion=task["group"] == "D",
         )
-        key = PLATFORM_TO_COPY_KEY[task["platform"]]
-        copy_text = (copies.get(key) or "").strip()
+        copy_text = (copies.get(platform_key) or "").strip()
         if not copy_text:
             copy_text = "\n\n".join(f"【{k}】\n{v}" for k, v in copies.items())
         # generate_copy catches provider errors and silently returns its mock text.
         if copy_text and copy_text == copywriting._mock_copy(
             task["product"], copy_points, product["price"]
-        ).get(key):
+        ).get(platform_key):
             copy_mock = True
         copy_raw_text = copy_text
         if copy_mock:

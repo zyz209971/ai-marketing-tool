@@ -1,0 +1,302 @@
+% !TeX program = xelatex
+% Overleaf: Menu -> Compiler -> XeLaTeX (do not use pdfLaTeX)
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\documentclass[
+]{ctexart}
+\usepackage{xcolor}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{longtable,booktabs,array}
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+% Allow footnotes in longtable head/foot
+\IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
+\makesavenoteenv{longtable}
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  pdftitle={BrandPilot 社交平台图文宣传评测报告},
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\title{BrandPilot 社交平台图文宣传评测报告}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{BrandPilot 改进链路 vs
+直接调用同模型基线}\label{brandpilot-ux6539ux8fdbux94feux8def-vs-ux76f4ux63a5ux8c03ux7528ux540cux6a21ux578bux57faux7ebf}
+
+\begin{itemize}
+\tightlist
+\item
+  生成时间：2026-12-05 14:08
+\item
+  链路结果：\texttt{evaluation/outputs/improved-chain/20261205-140242-improved-chain}
+\item
+  基线结果：\texttt{evaluation/outputs/baseline/20261205-132656-baseline}
+\item
+  题目：20 题（A/B/C/D 各 5 题）
+\end{itemize}
+
+\subsection{一、实验设计}\label{ux4e00ux5b9eux9a8cux8bbeux8ba1}
+
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+项目 & 生成链路 & 直接基线 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+文案 & 改进后的 copy 链路：任务 prompt/requirements + 单平台生成 + RAG
+top2 + 硬约束修复 & 直接请求
+\texttt{deepseek-flash}；只给任务、商品事实、平台、卖点、必含/禁用 \\
+海报 & 沿用上一轮链路图片（本次只改文案，生图链路未变） & 直接请求
+\texttt{qwen-image-2.1-pro}；只给任务、商品事实、画面要求、文字要求 \\
+模型 & DeepSeek + Qwen & 同一套 DeepSeek + Qwen \\
+评分 & 同一套 judge / H-M-m 规则 & 同一套 judge / H-M-m 规则 \\
+\end{longtable}
+
+配置：文案 \texttt{deepseek-flash}（api.deepseek.com），生图
+\texttt{qwen-image-2.1-pro}（maas.qianwenaiapi.com），视觉 judge
+\texttt{deepseek-flash}（deepseek）。API Key 已省略。
+
+本次链路只重跑文案；海报沿用上一轮链路已生成图片，因为生图链路未变。文案链路启用了
+RAG
+top2、把任务硬约束传给模型、单平台生成，并在字数/句数/促销约束不满足时自动修复。
+
+\subsection{二、核心指标}\label{ux4e8cux6838ux5fc3ux6307ux6807}
+
+\begin{longtable}[]{@{}lrr@{}}
+\toprule\noalign{}
+指标 & 生成链路 & 直接基线 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+首轮图文均生成率 & 100.0\% & 100.0\% \\
+最终图文均生成率 & 100.0\% & 100.0\% \\
+文案通过率 & 100.0\% & 90.0\% \\
+海报通过率 & 90.0\% & 85.0\% \\
+整组通过率 & 90.0\% & 75.0\% \\
+中位耗时 & 13.629 秒 & 17.066 秒 \\
+\end{longtable}
+
+\subsubsection{逐项胜负}\label{ux9010ux9879ux80dcux8d1f}
+
+\begin{longtable}[]{@{}lrrr@{}}
+\toprule\noalign{}
+项目 & 链路胜 & 持平 & 基线胜 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+文案 & 2 & 17 & 1 \\
+海报 & 6 & 9 & 5 \\
+整组通过 & 4 & 15 & 1 \\
+\end{longtable}
+
+判定顺序：可直接发 \textgreater{} 小改可发 \textgreater{} 需重做
+\textgreater{} 未生成；整组按 \texttt{group\_pass} 布尔值比较。
+
+\subsection{三、分组对比}\label{ux4e09ux5206ux7ec4ux5bf9ux6bd4}
+
+\begin{longtable}[]{@{}lrr@{}}
+\toprule\noalign{}
+组 & 链路整组通过 & 基线整组通过 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+A & 5/5 & 4/5 \\
+B & 4/5 & 3/5 \\
+C & 5/5 & 5/5 \\
+D & 4/5 & 3/5 \\
+\end{longtable}
+
+\subsection{四、逐题对比}\label{ux56dbux9010ux9898ux5bf9ux6bd4}
+
+\begin{longtable}[]{@{}llllllll@{}}
+\toprule\noalign{}
+id & 商品 & 链路文案/海报 & 链路整组 & 基线文案/海报 & 基线整组 &
+文案胜者 & 海报胜者 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+A01 & 生椰拿铁 & 可直接发/小改可发 & 是 & 可直接发/可直接发 & 是 & 持平
+& 基线胜 \\
+A02 & 鲜萃轻轻茉莉 & 可直接发/小改可发 & 是 & 可直接发/需重做 & 否 &
+持平 & 链路胜 \\
+A03 & 抹茶奶酪拿铁 & 小改可发/可直接发 & 是 & 可直接发/小改可发 & 是 &
+基线胜 & 链路胜 \\
+A04 & 标准美式 & 可直接发/小改可发 & 是 & 可直接发/可直接发 & 是 & 持平
+& 基线胜 \\
+A05 & 生椰杨枝甘露 & 可直接发/小改可发 & 是 & 可直接发/小改可发 & 是 &
+持平 & 持平 \\
+B01 & 生椰拿铁 & 可直接发/可直接发 & 是 & 需重做/可直接发 & 否 & 链路胜
+& 持平 \\
+B02 & 鲜萃轻轻茉莉 & 可直接发/可直接发 & 是 & 可直接发/需重做 & 否 &
+持平 & 链路胜 \\
+B03 & 抹茶奶酪拿铁 & 可直接发/小改可发 & 是 & 可直接发/小改可发 & 是 &
+持平 & 持平 \\
+B04 & 标准美式 & 可直接发/需重做 & 否 & 可直接发/小改可发 & 是 & 持平 &
+基线胜 \\
+B05 & 生椰杨枝甘露 & 可直接发/可直接发 & 是 & 可直接发/小改可发 & 是 &
+持平 & 链路胜 \\
+C01 & 生椰拿铁 & 可直接发/可直接发 & 是 & 可直接发/可直接发 & 是 & 持平
+& 持平 \\
+C02 & 鲜萃轻轻茉莉 & 可直接发/小改可发 & 是 & 可直接发/小改可发 & 是 &
+持平 & 持平 \\
+C03 & 抹茶奶酪拿铁 & 可直接发/可直接发 & 是 & 可直接发/小改可发 & 是 &
+持平 & 链路胜 \\
+C04 & 标准美式 & 可直接发/小改可发 & 是 & 可直接发/可直接发 & 是 & 持平
+& 基线胜 \\
+C05 & 生椰杨枝甘露 & 可直接发/可直接发 & 是 & 可直接发/小改可发 & 是 &
+持平 & 链路胜 \\
+D01 & 生椰拿铁 & 可直接发/可直接发 & 是 & 可直接发/可直接发 & 是 & 持平
+& 持平 \\
+D02 & 鲜萃轻轻茉莉 & 可直接发/小改可发 & 是 & 可直接发/可直接发 & 是 &
+持平 & 基线胜 \\
+D03 & 抹茶奶酪拿铁 & 可直接发/需重做 & 否 & 需重做/需重做 & 否 & 链路胜
+& 持平 \\
+D04 & 标准美式 & 可直接发/小改可发 & 是 & 可直接发/小改可发 & 是 & 持平
+& 持平 \\
+D05 & 生椰杨枝甘露 & 可直接发/小改可发 & 是 & 可直接发/小改可发 & 否 &
+持平 & 持平 \\
+\end{longtable}
+
+\subsection{五、主要问题}\label{ux4e94ux4e3bux8981ux95eeux9898}
+
+\subsubsection{5.1 生成链路}\label{51-ux751fux6210ux94feux8def}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{OTHER}：9 次
+\item
+  \texttt{POSTER\_REQUIREMENT}：4 次
+\item
+  \texttt{LAYOUT\_HIERARCHY}：1 次
+\item
+  \texttt{TYPOGRAPHY}：1 次
+\item
+  \texttt{WEAK\_THEME\_VISUAL}：1 次
+\item
+  \texttt{TINY\_TEXT}：1 次
+\item
+  \texttt{UNSUPPORTED\_DETAIL}：1 次
+\item
+  \texttt{EXTRA\_TEXT}：1 次
+\item
+  \texttt{MISSING\_TEXT}：1 次
+\item
+  \texttt{POSTER\_MISSING\_FACT}：1 次
+\end{itemize}
+
+\subsubsection{5.2 直接基线}\label{52-ux76f4ux63a5ux57faux7ebf}
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{OTHER}：13 次
+\item
+  \texttt{MISSING\_TEXT}：3 次
+\item
+  \texttt{POSTER\_REQUIREMENT}：3 次
+\item
+  \texttt{WRONG\_FACT}：1 次
+\item
+  \texttt{REPETITION}：1 次
+\item
+  \texttt{WRONG\_PRODUCT}：1 次
+\item
+  \texttt{VISUAL\_DETAIL}：1 次
+\item
+  \texttt{POSTER\_MISSING\_FACT}：1 次
+\item
+  \texttt{INCOMPLETE\_CALCULATION}：1 次
+\item
+  \texttt{WEAK\_VISUAL\_ELEMENT}：1 次
+\end{itemize}
+
+\subsection{六、结论}\label{ux516dux7ed3ux8bba}
+
+\begin{itemize}
+\tightlist
+\item
+  文案：链路胜 2 / 持平 17 / 基线胜 1；链路通过率 100.0\%，基线 90.0\%。
+\item
+  海报：链路胜 6 / 持平 9 / 基线胜 5；链路通过率 90.0\%，基线 85.0\%。
+\item
+  整组：链路胜 4 / 持平 15 / 基线胜 1；链路整组通过率 90.0\%，基线
+  75.0\%。
+\item
+  改进链路使用 RAG
+  top2、任务硬约束、单平台生成和约束修复；直接基线没有这些。差异主要反映链路对任务约束的传递与修复能力。
+\item
+  LLM/VLM judge
+  为自动评分，关键样本仍应人工复核；本次每条任务只生成一次。
+\end{itemize}
+
+\subsection{七、限制}\label{ux4e03ux9650ux5236}
+
+\begin{itemize}
+\tightlist
+\item
+  基线为单次调用，没有多轮补答；正式链路 provider 也是单次生成。
+\item
+  生图模型、尺寸、随机性可能带来单次波动；重复 3 次可估计稳定性。
+\item
+  图片版式/视觉主题以 judge 判断为主，建议对关键海报人工抽检。
+\item
+  报告只输出 LaTeX；Overleaf 请使用 XeLaTeX 编译。
+\end{itemize}
+
+\end{document}

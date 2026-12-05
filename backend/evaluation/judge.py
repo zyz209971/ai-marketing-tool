@@ -39,6 +39,8 @@ def _config():
         "qwen_api_key": qwen_key,
         "copy_model": COPY_MODEL,
         "vision_model": VISION_MODEL,
+        "judge_vision_provider": os.getenv("EVAL_JUDGE_VISION_PROVIDER", "qwen"),
+        "judge_vision_model": os.getenv("EVAL_JUDGE_VISION_MODEL") or VISION_MODEL,
     }
 
 
@@ -65,13 +67,12 @@ def _json_from_text(text: str) -> dict:
     return value
 
 
-def _chat_json(model: str, messages: list[dict], *, temperature: float = 0, kind: str = "text") -> dict:
+def _chat_json(model: str, messages: list[dict], *, temperature: float = 0, kind: str = "text", max_tokens: int | None = None) -> dict:
     client = _client(kind)
-    response = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=temperature,
-    )
+    payload = {"model": model, "messages": messages, "temperature": temperature}
+    if max_tokens:
+        payload["max_tokens"] = max_tokens
+    response = client.chat.completions.create(**payload)
     return _json_from_text(response.choices[0].message.content or "")
 
 
@@ -166,7 +167,17 @@ def judge_poster(task: dict, data_url: str, copy_text: str = "") -> dict:
 - 商品资料里的品牌名（如“瑞幸咖啡经营演示”）是允许信息，不要把它判成 EXTRA_TEXT 或事实冲突；只有与商品资料不一致的品牌/竞品才扣分。
 - 没有硬伤时 hard_fails 必须是 []；没有禁用项时 must_not_include 必须是 []，不要编造“禁用项”。
 - 如果海报是占位图/空白/无法解码，直接 hard，不要编造内容。"""
-    return _chat_json(_config()["vision_model"], [
+    cfg = _config()
+    provider = (cfg.get("judge_vision_provider") or "qwen").lower()
+    if provider == "deepseek":
+        return _chat_json(cfg["judge_vision_model"], [
+            {"role": "system", "content": POSTER_SYSTEM},
+            {"role": "user", "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ]},
+        ], kind="deepseek", max_tokens=4096)
+    return _chat_json(cfg["vision_model"], [
         {"role": "system", "content": POSTER_SYSTEM},
         {"role": "user", "content": [
             {"type": "text", "text": prompt},
