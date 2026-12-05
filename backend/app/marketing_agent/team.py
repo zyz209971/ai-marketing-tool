@@ -24,7 +24,8 @@ from uuid import uuid4
 
 from . import business
 from .contracts import Brief
-from .poster_feedback import clean_poster_points, is_poster_comment, parse_poster_points, visual_poster_edits
+from .poster_feedback import (PosterFeedback, align_poster_feedback, clean_poster_points,
+                              is_poster_comment, parse_poster_points)
 from ..config import AGENT_USE_MOCK as USE_MOCK
 
 # 商品名 → demo 商品外的常见别名（用户可能用口语/别名称呼模拟商品）。
@@ -384,19 +385,16 @@ def _manager_dispatch(state: dict) -> dict:
             t = (state.get('text') or '').strip()
             intent = _classify(t, state.get('brief', {}))
             last = state.get('last_poster')
-            # 海报修改反馈（规则层，快路径）：上一张海报已完成，这句话像在对它提修改意见
-            # （「太丑了/杯子不用透明的」），不按「换个卖点」流程走 → 直接进海报改图模式。
-            if _looks_like_poster_feedback(t, last):
-                state['_poster_revision'] = t
-                intent = 'poster'
-            elif intent == 'chat' or (last and intent == 'poster' and '卖点' not in t):
-                # 规则不确定（落到兜底 chat / 有上一张海报但没识别出反馈）→ 调轻量 flash 模型
-                # 判一次意图。失败/超时/离线都退回规则结果，不影响可用性。
-                llm = _llm_intent(t, state)
-                if llm == 'poster_revise' and last:
-                    state['_poster_revision'] = t
+            if (last and not state.get('poster_url') and intent != 'planner_chosen'
+                    and t not in {'换个卖点重新出图', '重新生成海报'}):
+                feedback = _align_existing_poster(t, state, require_alignment=intent == 'poster')
+                if feedback:
+                    state['_poster_feedback'] = feedback
                     intent = 'poster'
-                elif llm and llm != 'chat':
+            elif intent == 'chat' and not last:
+                # 尚无海报上下文时，补判普通任务的意图。
+                llm = _llm_intent(t, state)
+                if llm and llm != 'chat':
                     intent = llm
         state['team_intent'] = intent
     # 团队话术：让「团队协作」对用户可见，但不啰嗦。
@@ -1182,20 +1180,32 @@ def _strip_template_text(text: str, template_id: str) -> str:
     return t
 
 
-def _poster_revise_from_feedback(state: dict, revision: str) -> dict:
-    """使用从反馈中提取的视觉调整重新出图。"""
+def _align_existing_poster(text: str, state: dict, *, require_alignment: bool = False) -> PosterFeedback | None:
+    last = state.get('last_poster')
+    if not last:
+        return None
+    feedback = align_poster_feedback(text, state)
+    if feedback and feedback.action != 'other':
+        return feedback
+    if is_poster_comment(text) or (feedback is None and (require_alignment or _looks_like_poster_feedback(text, last))):
+        return PosterFeedback(action='clarify')
+    return None
+
+
+def _poster_revise_from_feedback(state: dict, feedback: PosterFeedback) -> dict:
+    """Apply validated visual changes, or ask for the missing direction."""
     from .style_templates import apply_template
     from ..providers import image
 
     last = state.get('last_poster') or {}
     name = last.get('name')
-    edits = visual_poster_edits(revision)
     stage = 'collecting' if state.get('pending_poster') else 'completed'
-    if not name or not edits:
+    if not name or feedback.action == 'clarify':
         return {'stage': stage,
-                'reply': '这张海报具体想改哪里？比如「背景换成米白色」或「杯身改为不透明材质」。'}
+                'reply': feedback.question or '这张海报具体想改哪里？比如「背景换成米白色」或「杯身改为不透明材质」。'}
 
-    edits = {**(last.get('visual_edits') or {}), **edits}
+    edits = {**(last.get('visual_edits') or {}),
+             **{change.target.strip(): change.instruction.strip() for change in feedback.changes}}
     template_id = state.get('style_template') or 'heytea'
     points = '；'.join(clean_poster_points(last.get('points') or '')) or _default_points(name)
     product = _resolve_product({**state, 'text': name}) or {}
@@ -1245,7 +1255,7 @@ def _looks_like_poster_feedback(text: str, last_poster: dict | None) -> bool:
 
 # 意图兜底分类用的轻量模型（flash 级，快且便宜）。可用 INTENT_MODEL 环境变量覆盖。
 _INTENT_MODEL = os.getenv('INTENT_MODEL') or 'qwen-flash'
-_INTENT_LABELS = {'poster_revise', 'poster', 'copywriter', 'analyst', 'planner', 'chat'}
+_INTENT_LABELS = {'poster', 'copywriter', 'analyst', 'planner', 'chat'}
 
 
 def _llm_intent(text: str, state: dict) -> str | None:
@@ -1274,7 +1284,6 @@ def _llm_intent(text: str, state: dict) -> str | None:
             f"对话上下文：{context_line}\n"
             f"用户这句话：「{t}」\n\n"
             "标签定义：\n"
-            "- poster_revise：对刚生成的那张海报提修改意见（太丑/换杯子/改颜色/背景/字体/不要太透明等），想在那张海报基础上改\n"
             "- poster：想生成一张新的产品海报\n"
             "- copywriter：想写文案/种草笔记/口播稿\n"
             "- analyst：问销量、利润、成本、收益、哪款划算\n"
@@ -1306,16 +1315,13 @@ def _poster_designer(state: dict) -> dict:
     # 模板选择轮：用户没带参考图、也没指定模板时，先给 A/B/C 三个品牌模板选项，
     # 选了再出图（未指定产品名时同时追问产品）。pending_poster 机制仿照 pending_copy。
     from .style_templates import TEMPLATE_CHOICES
-    # 海报修改反馈轮：用户没按流程走、直接对上一张海报提修改意见（「太丑了/杯子不透明」），
-    # 等模板或卖点时也优先处理对上一版的视觉反馈。
-    revision = state.pop('_poster_revision', None)
+    feedback = state.pop('_poster_feedback', None)
     pending = state.get('pending_poster')
     raw = state.get('text') or ''
     last = state.get('last_poster')
-    comment = is_poster_comment(raw)
-    if last and (revision or comment or (pending and _looks_like_poster_feedback(raw, last))):
-        return _poster_revise_from_feedback(state, revision or raw)
-    if not last and comment:
+    if feedback:
+        return _poster_revise_from_feedback(state, feedback)
+    if not last and is_poster_comment(raw):
         return {'stage': 'collecting', 'reply': '暂时没有可编辑的海报。先告诉我想给哪款产品做海报。'}
     template_id = state.get('style_template') or b.get('style_template')
     poster_url = state.pop('poster_url_once', None) or b.get('poster_url')
@@ -1326,12 +1332,9 @@ def _poster_designer(state: dict) -> dict:
         opts = _default_point_options(name)
         chosen = parse_poster_points(raw, opts)
         if chosen is None:
-            # 没识别到卖点：先问 flash 这句是不是对上一张海报的修改意见（用户可能答非所问）。
-            revise = _poster_revise_from_feedback(state, raw) if (
-                state.get('last_poster') and _llm_intent(raw, state) == 'poster_revise') else None
-            if revise:
-                return revise
-            # 不是改图意见 → 温和重问一次。
+            feedback = _align_existing_poster(raw, state)
+            if feedback:
+                return _poster_revise_from_feedback(state, feedback)
             return _ask_poster_points(name or '')
         state.pop('pending_poster', None)
         # 把用户选的卖点写进 state，供下方拼提示词时替换默认卖点。
@@ -1342,10 +1345,15 @@ def _poster_designer(state: dict) -> dict:
     elif pending and pending.get('awaiting') == 'choices':
         # 「一次问清」轮：这句里应同时带模板选择 + 卖点选择（前端「确定」把勾选拼成一条发回）。
         text0 = state.get('text', '') or ''
-        tmpl = _parse_template_choice(text0) or pending.get('template_id')
+        picked_template = _parse_template_choice(text0)
+        tmpl = picked_template or pending.get('template_id')
         stripped = _strip_template_text(text0, tmpl) if tmpl else text0
         opts = _default_point_options(pending.get('product_name') or '')
         chosen = parse_poster_points(text0, opts)
+        if not chosen and not picked_template:
+            feedback = _align_existing_poster(text0, state)
+            if feedback:
+                return _poster_revise_from_feedback(state, feedback)
         if not tmpl:
             # 还没选模板：记住这轮挑好的卖点（若有），补问产品名（若剥离出了）后再问一次。
             if chosen:
@@ -1354,9 +1362,6 @@ def _poster_designer(state: dict) -> dict:
                 pre = _resolve_product({**state, 'text': stripped})
                 if pre:
                     pending['product_name'] = pre['name']
-            # 既没选模板也没选卖点：问 flash 这句是不是对上一张海报的修改意见（答非所问兜底）。
-            if not chosen and state.get('last_poster') and _llm_intent(text0, state) == 'poster_revise':
-                return _poster_revise_from_feedback(state, text0)
             state['pending_poster'] = pending
             return _ask_poster_choices(pending.get('product_name'))
         state['style_template'] = tmpl
